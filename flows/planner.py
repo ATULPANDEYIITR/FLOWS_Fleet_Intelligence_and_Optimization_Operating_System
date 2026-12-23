@@ -11,6 +11,7 @@ from .models import DeliveryStop, PlanningProblem, Vehicle
 EARTH_RADIUS_KM = 6371.0088
 _CAPACITY_TOLERANCE_KG = 1e-9
 _IMPROVEMENT_EPSILON_KM = 1e-9
+MAX_TWO_OPT_EVALUATIONS_PER_ROUTE = 250_000
 
 
 class PlanningError(RuntimeError):
@@ -82,15 +83,32 @@ def _insertion_cost(vehicle: Vehicle, route: list[DeliveryStop], stop: DeliveryS
     return _distance_between(previous, stop) + _distance_between(stop, following) - _distance_between(previous, following)
 
 
-def _improve_two_opt(vehicle: Vehicle, route: list[DeliveryStop]) -> list[DeliveryStop]:
-    """Apply deterministic 2-opt reversals until no improving edge swap remains."""
+def _improve_two_opt(
+    vehicle: Vehicle,
+    route: list[DeliveryStop],
+    *,
+    max_evaluations: int = MAX_TWO_OPT_EVALUATIONS_PER_ROUTE,
+) -> list[DeliveryStop]:
+    """Apply deterministic first-improvement 2-opt within a fixed work budget.
+
+    A bounded number of edge-pair evaluations prevents pathological large
+    routes from consuming unbounded CPU. A route may therefore retain an
+    improving swap when its evaluation budget is exhausted.
+    """
+    if len(route) < 3 or max_evaluations <= 0:
+        return route
+
     improved = True
+    evaluations = 0
     while improved and len(route) >= 3:
         improved = False
         for start in range(len(route) - 1):
             before: Vehicle | DeliveryStop = vehicle if start == 0 else route[start - 1]
             first = route[start]
             for end in range(start + 1, len(route)):
+                if evaluations >= max_evaluations:
+                    return route
+                evaluations += 1
                 last = route[end]
                 after: Vehicle | DeliveryStop = vehicle if end == len(route) - 1 else route[end + 1]
                 old_edges = _distance_between(before, first) + _distance_between(last, after)
@@ -161,7 +179,11 @@ def plan_fleet(problem: PlanningProblem) -> FleetPlan:
     loads: dict[str, float] = {vehicle.id: 0.0 for vehicle in vehicles}
 
     for stop in stops:
-        candidates: list[tuple[float, float, str, int]] = []
+        # Best-fit is the primary ordering key. Evaluate route geometry only
+        # for vehicles tied at the minimum remaining capacity, preserving the
+        # original tuple ordering while avoiding work for dominated vehicles.
+        best_remaining_after: float | None = None
+        best_fit_vehicles: list[Vehicle] = []
         for vehicle in vehicles:
             remaining = vehicle.capacity_kg - loads[vehicle.id]
             if stop.demand_kg > remaining and not math.isclose(
@@ -172,10 +194,18 @@ def plan_fleet(problem: PlanningProblem) -> FleetPlan:
             ):
                 continue
             remaining_after = max(0.0, remaining - stop.demand_kg)
+            if best_remaining_after is None or remaining_after < best_remaining_after:
+                best_remaining_after = remaining_after
+                best_fit_vehicles = [vehicle]
+            elif remaining_after == best_remaining_after:
+                best_fit_vehicles.append(vehicle)
+
+        candidates: list[tuple[float, str, int]] = []
+        for vehicle in best_fit_vehicles:
             route = assigned[vehicle.id]
             for position in range(len(route) + 1):
                 added_distance = _insertion_cost(vehicle, route, stop, position)
-                candidates.append((remaining_after, added_distance, vehicle.id, position))
+                candidates.append((added_distance, vehicle.id, position))
 
         if not candidates:
             largest_capacity = max(vehicle.capacity_kg for vehicle in vehicles)
@@ -185,7 +215,7 @@ def plan_fleet(problem: PlanningProblem) -> FleetPlan:
                 reason = f"no remaining vehicle capacity can accept stop '{stop.id}' ({stop.demand_kg:g} kg)"
             raise PlanningError(reason)
 
-        _, _, vehicle_id, position = min(candidates)
+        _, vehicle_id, position = min(candidates)
         assigned[vehicle_id].insert(position, stop)
         vehicle = vehicle_by_id[vehicle_id]
         new_load = math.fsum((loads[vehicle_id], stop.demand_kg))

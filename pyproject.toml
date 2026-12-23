@@ -1,6 +1,6 @@
 [project]
 name = "flows-fleet-planner"
-version = "1.1.0"
+version = "1.2.0"
 description = "Capacity-aware fleet assignment and deterministic delivery route planning"
 readme = "README.md"
 requires-python = ">=3.11"

@@ -5,10 +5,18 @@ import math
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from flows.io import MAX_INPUT_BYTES, MAX_STOPS, MAX_VEHICLES, load_problem, problem_from_dict
 from flows.models import DeliveryStop, PlanningProblem, ValidationError, Vehicle
-from flows.planner import PlanningError, _improve_two_opt, _route_distance, haversine_km, plan_fleet
+from flows.planner import (
+    MAX_TWO_OPT_EVALUATIONS_PER_ROUTE,
+    PlanningError,
+    _improve_two_opt,
+    _route_distance,
+    haversine_km,
+    plan_fleet,
+  )
 
 
 def make_vehicle(identifier="V-1", capacity=100.0, latitude=0.0, longitude=0.0):
@@ -125,6 +133,66 @@ class PlanningTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(first["summary"]["stops_assigned"], 4)
 
+    def test_route_cost_is_evaluated_only_for_best_fit_vehicles(self):
+        from flows.planner import _insertion_cost
+
+        problem = PlanningProblem(
+            tuple(
+                make_vehicle(f"V{index}", capacity, longitude=float(index))
+                for index, capacity in enumerate((10, 11, 12, 13))
+            ),
+            (make_stop("S1", 4),),
+        )
+        with patch("flows.planner._insertion_cost", wraps=_insertion_cost) as insertion_cost:
+            result = plan_fleet(problem)
+
+        self.assertEqual(insertion_cost.call_count, 1)
+        self.assertEqual(result.routes[0].vehicle_id, "V0")
+        self.assertEqual(result.routes[0].stop_ids, ("S1",))
+
+    def test_equal_best_fit_vehicles_keep_vehicle_id_tiebreak(self):
+        problem = PlanningProblem(
+            (make_vehicle("V2", 10), make_vehicle("V1", 10)),
+            (make_stop("S1", 4),),
+        )
+        result = plan_fleet(problem)
+        assigned = [route.vehicle_id for route in result.routes if route.stop_ids]
+        self.assertEqual(assigned, ["V1"])
+
+    def test_seeded_workloads_preserve_capacity_and_assignment_invariants(self):
+        import random
+
+        generator = random.Random(20261223)
+        for scenario in range(8):
+            vehicles = tuple(
+                make_vehicle(
+                    f"V{index:02d}",
+                    100,
+                    latitude=generator.uniform(-2, 2),
+                    longitude=generator.uniform(-2, 2),
+                )
+                for index in range(5)
+            )
+            stops = tuple(
+                make_stop(
+                    f"S{index:03d}",
+                    generator.uniform(1, 5),
+                    latitude=generator.uniform(-2, 2),
+                    longitude=generator.uniform(-2, 2),
+                )
+                for index in range(40)
+            )
+            problem = PlanningProblem(vehicles, stops)
+            first = plan_fleet(problem)
+            second = plan_fleet(problem)
+            self.assertEqual(first.to_dict(), second.to_dict(), f"scenario {scenario}")
+            assigned_ids = [stop_id for route in first.routes for stop_id in route.stop_ids]
+            self.assertCountEqual(assigned_ids, [stop.id for stop in stops], f"scenario {scenario}")
+            self.assertEqual(len(assigned_ids), len(set(assigned_ids)), f"scenario {scenario}")
+            for route in first.routes:
+                self.assertLessEqual(route.load_kg, route.capacity_kg, f"scenario {scenario}")
+                self.assertTrue(math.isfinite(route.distance_km), f"scenario {scenario}")
+
     def test_stop_larger_than_every_vehicle_is_rejected(self):
         problem = PlanningProblem((make_vehicle(capacity=5),), (make_stop("S1", 6),))
         with self.assertRaisesRegex(PlanningError, "above every vehicle"):
@@ -158,6 +226,20 @@ class PlanningTests(unittest.TestCase):
         initial_distance = _route_distance(vehicle, route)
         improved = _improve_two_opt(vehicle, route.copy())
         self.assertLess(_route_distance(vehicle, improved), initial_distance)
+
+    def test_two_opt_stops_at_its_evaluation_budget(self):
+        vehicle = make_vehicle()
+        route = [make_stop(f"S{index}") for index in range(20)]
+        budget = 7
+        with patch("flows.planner._distance_between", return_value=0.0) as distance:
+            result = _improve_two_opt(vehicle, route.copy(), max_evaluations=budget)
+
+        self.assertEqual(result, route)
+        self.assertEqual(distance.call_count, budget * 4)
+
+    def test_two_opt_default_budget_is_explicit_and_positive(self):
+        self.assertGreater(MAX_TWO_OPT_EVALUATIONS_PER_ROUTE, 0)
+        self.assertEqual(MAX_TWO_OPT_EVALUATIONS_PER_ROUTE, 250_000)
 
     def test_empty_workload_returns_zero_distance_routes(self):
         result = plan_fleet(PlanningProblem((make_vehicle(),), ()))
