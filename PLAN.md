@@ -8,7 +8,7 @@ FLOWS is a local fleet-planning command-line application. It accepts a JSON flee
 
 - [x] Document the vehicle and delivery JSON contract.
 - [x] Validate required fields, identifiers, positive payload values, finite numbers, coordinate ranges, and unique IDs.
-- [x] Reject duplicate JSON keys, non-standard `NaN`/`Infinity` tokens, invalid UTF-8, excessive JSON nesting, and unsupported oversized numeric tokens.
+- [x] Reject duplicate JSON keys, non-standard `NaN`/`Infinity` tokens, invalid UTF-8, JSON nesting beyond 100 containers, enforced independently of parser-version recursion behavior, and unsupported oversized numeric tokens.
 - [x] Bound file size (5 MiB), vehicle count (100), and stop count (1,000).
 - [x] Preserve source workloads by rejecting output paths that resolve to the input through a path alias, symlink, or hard link.
 - [x] Provide stable JSON output to standard output or an atomically replaced output file.
@@ -20,9 +20,9 @@ FLOWS is a local fleet-planning command-line application. It accepts a JSON flee
 - [x] Document algorithm limits, setup, input/output, security boundaries, Docker, CI, and troubleshooting.
 - [x] Configure CI for supported Python 3.11, 3.12, 3.13, and 3.14 releases.
 - [x] Add a Docker build and sample-run smoke test to CI.
-- [x] Pass the expanded local suite (48 tests) and Python compilation on Python 3.13.5.
-- [ ] Confirm the latest GitHub Actions run for all four Python versions and the container job. Run [#4](https://github.com/ATULPANDEYIITR/FLOWS_Fleet_Intelligence_and_Optimization_Operating_System/actions/runs/51231126208) is queued; no result is claimed yet.
-- [ ] Perform a fresh remote clone and README-only install/run verification. The shell environment cannot resolve `github.com`; remote branch and tree contents are checked through the GitHub API.
+- [x] Pass the expanded local suite (49 tests) and Python compilation on Python 3.13.5.
+- [x] Pass the final GitHub Actions matrix and Docker smoke test. Run [#6](https://github.com/ATULPANDEYIITR/FLOWS_Fleet_Intelligence_and_Optimization_Operating_System/actions/runs/51231759448) passed Python 3.11, 3.12, 3.13, 3.14, and the container job.
+- [x] Verify a fresh hosted-runner checkout, compilation, 49-test suite, sample CLI execution, and JSON output validation. A separate interactive shell clone remains unavailable because this environment cannot resolve `github.com`.
 - [ ] Create annotated backup and release tags. The connected GitHub actions do not expose Git tag-object or tag-ref creation; the original state is preserved on `backup-before-agent`.
 - [ ] Hosted deployment is not applicable to this batch CLI without a configured hosting target. No paid service or production resource will be created.
 

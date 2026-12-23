@@ -14,13 +14,14 @@
 - Commit [`7490a89`](https://github.com/ATULPANDEYIITR/FLOWS_Fleet_Intelligence_and_Optimization_Operating_System/commit/7490a892b04f9227fade9d58a01b8c32c095e3e2): recorded first-pass CI and environment/API limitations.
 - Commit [`eff31f8`](https://github.com/ATULPANDEYIITR/FLOWS_Fleet_Intelligence_and_Optimization_Operating_System/commit/eff31f86b6d9d7aa4be0dbddca585fe9041336c0): added Python 3.11-3.14 CI, Docker build/run smoke test, hardened JSON/input guardrails, source-file overwrite protection, route-distance caching, numerical boundary handling, and module execution.
 - Commit [`3bb6e01`](https://github.com/ATULPANDEYIITR/FLOWS_Fleet_Intelligence_and_Optimization_Operating_System/commit/3bb6e01579d3aa9e9e6d13105a0a7eda2e668bda): normalized parser errors from extremely long integer tokens and added a regression test.
+- Commit [`7580c0c`](https://github.com/ATULPANDEYIITR/FLOWS_Fleet_Intelligence_and_Optimization_Operating_System/commit/7580c0c1f8dd0070c6f577d778e1324044141e5d): added a parser-independent 100-level JSON container limit and delimiter-in-string regression coverage.
 
 ## Refinements completed (2026-12-23)
 
 - Raised the supported baseline from Python 3.10 to Python 3.11 because Python 3.10 reached end of life on 2026-10-01.
 - Updated CI to Python 3.11-3.14, `actions/checkout@v7`, `actions/setup-python@v7`, concurrency cancellation, least-privilege read-only permissions, and job timeouts.
 - Added a container job that builds the Docker image and runs the sample workload without publishing it.
-- Hardened JSON loading: rejects duplicate object keys, non-standard `NaN`/`Infinity`, invalid UTF-8, excessive nesting, and oversized integer tokens.
+- Hardened JSON loading: rejects duplicate object keys, non-standard `NaN`/`Infinity`, invalid UTF-8, nesting deeper than 100 containers regardless of Python parser behavior, and oversized integer tokens.
 - Added an input cap of 5 MiB, a maximum of 100 vehicles, and a maximum of 1,000 delivery stops.
 - Added source-file overwrite protection for identical paths, symlinks, and hard links; atomic output remains in place.
 - Added bounded symmetric Haversine caching, antimeridian and antipodal numeric clamping, `math.fsum`, exact-capacity tolerance, and aggregate-payload overflow handling.
@@ -31,7 +32,7 @@
 
 - Runtime: Python 3.13.5.
 - `python -m compileall -q flows main.py tests`: passed.
-- `python -m unittest discover -s tests -v`: 48 tests passed.
+- `python -m unittest discover -s tests -v`: 49 tests passed.
 - `python -m flows --input data/sample_fleet.json --output /tmp/flows-module-plan.json`: passed.
 - `python -m json.tool /tmp/flows-module-plan.json`: passed.
 - `python main.py --version`: reports `FLOWS 1.1.0`.
@@ -42,14 +43,14 @@
 ## Remote verification status
 
 - The initial CI run [#1](https://github.com/ATULPANDEYIITR/FLOWS_Fleet_Intelligence_and_Optimization_Operating_System/actions/runs/51228217679) passed all four jobs on Python 3.10, 3.11, 3.12, and 3.13.
-- The second-refinement CI run [#4](https://github.com/ATULPANDEYIITR/FLOWS_Fleet_Intelligence_and_Optimization_Operating_System/actions/runs/51231126208) is queued at the time of this update. Its four Python jobs (3.11-3.14) and Docker image smoke test have not yet reported results; do not interpret the queued state as a pass.
-- Shell-based `git clone` remains unavailable because this environment cannot resolve `github.com`; branch, commit, and tree content are verified through the connected GitHub API.
+- Intermediate CI run [#5](https://github.com/ATULPANDEYIITR/FLOWS_Fleet_Intelligence_and_Optimization_Operating_System/actions/runs/51231441822) exposed a Python 3.14 parser-recursion difference. The failing test led to an explicit, parser-independent 100-level depth check.
+- Final CI run [#6](https://github.com/ATULPANDEYIITR/FLOWS_Fleet_Intelligence_and_Optimization_Operating_System/actions/runs/51231759448) completed successfully: Python 3.11, 3.12, 3.13, 3.14, and the Docker build/run smoke test all passed.
+- GitHub Actions performed a fresh checkout of the source and executed compilation, all tests, the documented CLI sample, JSON validation, and the Docker image build/run. A separate interactive shell clone remains unavailable because this environment cannot resolve `github.com`.
 - The connected GitHub tools do not expose tag-object/ref creation. The original state remains preserved on `backup-before-agent`, but annotated backup and release tags are not created.
-- Docker is not installed in the local execution environment. The GitHub Actions container job is intended to verify the Docker image on a hosted runner.
+- Docker is not installed in the local execution environment. The GitHub Actions Docker build/run smoke test passed on a hosted runner.
 - FLOWS remains a local batch CLI. There is no configured host, live service, or deployment credential, so no hosted deployment was attempted.
 
 ## Next steps
 
-1. Check the queued GitHub Actions run and address any real failures without weakening tests.
-2. Complete fresh-clone verification if a shell with GitHub DNS/network access is available.
-3. Create annotated backup and release tags when tag-object/ref creation is available. The original state is already preserved on `backup-before-agent`.
+1. Create annotated backup and release tags when tag-object/ref creation is available. The original state is already preserved on `backup-before-agent`.
+2. Run a separate shell-based clean clone if GitHub DNS/network access becomes available; the hosted-runner checkout and smoke workflow are already green.

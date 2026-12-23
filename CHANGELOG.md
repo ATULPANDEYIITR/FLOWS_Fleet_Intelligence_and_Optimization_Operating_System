@@ -8,6 +8,7 @@ All notable changes to FLOWS are documented here.
 
 - Strict JSON parsing that rejects duplicate object keys, non-standard numeric constants, invalid UTF-8, and excessive nesting.
 - Clear validation errors for integer tokens that exceed the Python JSON parser's supported numeric range.
+- Parser-independent JSON nesting limit of 100 containers, with bracket characters inside strings ignored.
 - Input limits of 5 MiB, 100 vehicles, and 1,000 delivery stops.
 - Protection against writing a plan over its source input, including path aliases, symlinks, and hard links.
 - Bounded symmetric great-circle distance caching and safer antimeridian/antipodal calculations.
