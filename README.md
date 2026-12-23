@@ -1,8 +1,8 @@
 # FLOWS: Fleet Intelligence and Optimization Operating System
 
-FLOWS is a dependency-free command-line tool for building capacity-aware fleet delivery plans. It reads a fleet and a set of delivery stops from JSON, assigns every stop to a vehicle without exceeding its payload capacity, constructs depot-return routes, and writes a machine-readable plan.
+FLOWS is an installable, dependency-free-at-runtime command-line tool for building capacity-aware fleet delivery plans. It reads a fleet and a set of delivery stops from JSON, assigns every stop to a vehicle without exceeding its payload capacity, constructs depot-return routes, and writes a machine-readable plan. The package provides a `flows` console command, `python -m flows`, and the backward-compatible `main.py` entry point.
 
-The planner is a deterministic heuristic, not an exact vehicle-routing solver. It uses best-fit-decreasing capacity assignment, cheapest route insertion, and a 2-opt local improvement pass. Distance is estimated from coordinates with the Haversine formula. It is not a road-network distance, travel-time, traffic, or ETA service.
+The planner is a deterministic heuristic, not an exact vehicle-routing solver. It uses best-fit-decreasing capacity assignment, cheapest route insertion, and a bounded 2-opt local improvement pass. Distance is estimated from coordinates with the Haversine formula. It is not a road-network distance, travel-time, traffic, or ETA service.
 
 ## Features
 
@@ -17,12 +17,22 @@ The planner is a deterministic heuristic, not an exact vehicle-routing solver. I
 ## Requirements
 
 - Python 3.11 or newer (supported CI matrix: 3.11 through 3.14).
-- No third-party Python packages.
+- No third-party runtime packages. Source installation uses `setuptools` as a build-time tool only.
 - Docker is optional and only needed for the container workflow.
 
 ## Quick start
 
-From the repository root:
+Install the package from the repository root to create the `flows` command:
+
+```bash
+python -m pip install .
+flows --version
+flows --input data/sample_fleet.json
+```
+
+The package has no third-party runtime dependencies. `setuptools` is used only when building or installing the distribution.
+
+To run directly from a source checkout without installing the package:
 
 ```bash
 python main.py --input data/sample_fleet.json
@@ -94,9 +104,9 @@ The output contains a `summary` and a `routes` array. The summary reports the fl
 ## Planning behavior and limits
 
 1. Stops are processed by descending demand, with stop ID as a deterministic tie-breaker.
-2. A feasible vehicle is selected using best-fit-decreasing capacity packing; marginal route distance and stable IDs break ties.
+2. Best-fit-decreasing selects the feasible vehicle or vehicles with the least remaining capacity after assignment. Route geometry is evaluated only for vehicles tied at that best-fit score; this preserves the original tie ordering while avoiding unnecessary insertion searches.
 3. Each stop is inserted at the position with the lowest added great-circle distance.
-4. A deterministic 2-opt pass reverses route segments when it reduces total distance.
+4. A deterministic first-improvement 2-opt pass reverses route segments when it reduces total distance. It evaluates at most 250,000 edge pairs per route. If the budget is exhausted, the best route found so far is returned; a large route may therefore retain an improving swap.
 5. Each route returns to its vehicle's configured depot.
 
 This is a practical baseline heuristic. It does not guarantee a globally optimal route or find every possible capacity-feasible packing. If the heuristic cannot place a stop, it reports an infeasible planning error rather than silently dropping work.
@@ -116,6 +126,7 @@ flows/
   io.py                  Strict JSON loading and schema checks
   planner.py             Capacity assignment, Haversine, insertion, 2-opt
   cli.py                 Argument parsing, error handling, atomic output
+  __init__.py             Central package version
   __main__.py             python -m flows entry point
 data/
   sample_fleet.json      Runnable example workload
@@ -146,7 +157,7 @@ python main.py --input data/sample_fleet.json --output /tmp/fleet-plan.json
 python -m json.tool /tmp/fleet-plan.json
 ```
 
-GitHub Actions runs compilation, the unit and CLI tests, and a sample planning smoke test on Python 3.11, 3.12, 3.13, and 3.14 for pushes and pull requests targeting `main`. Checkout credentials are not persisted in the runner's Git configuration. A separate container job builds the image and runs the bundled workload without network access, with a read-only root filesystem, all Linux capabilities dropped, and privilege escalation disabled. The image build context is filtered by `.dockerignore`.
+GitHub Actions builds and installs the distribution, verifies the `flows` console entry point, runs compilation and unit/CLI tests, and executes a sample planning smoke test on Python 3.11, 3.12, 3.13, and 3.14 for pushes and pull requests targeting `main`. Checkout credentials are not persisted in the runner's Git configuration. A separate container job builds the image and runs the bundled workload without network access, with a read-only root filesystem, all Linux capabilities dropped, and privilege escalation disabled. The image build context is filtered by `.dockerignore`.
 
 ## Docker
 

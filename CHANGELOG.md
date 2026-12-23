@@ -2,6 +2,20 @@
 
 All notable changes to FLOWS are documented here.
 
+## 1.2.0 - 2026-12-23
+
+### Added
+
+- Installable PEP 517 wheel with explicit package discovery and the `flows` console command.
+- CI checks for source installation and the installed console entry point on Python 3.11 through 3.14.
+- Regression tests for best-fit route-cost pruning, deterministic tie handling, seeded workload invariants, and the 2-opt work budget.
+
+### Improved
+
+- Evaluate route insertion costs only for vehicles tied at the minimum remaining-capacity score, preserving the former lexicographic selection behavior.
+- Bound 2-opt to 250,000 edge-pair evaluations per route to prevent pathological CPU consumption on large workloads.
+- Raise the package version to 1.2.0.
+
 ## 1.1.0 - 2026-12-23
 
 ### Added
