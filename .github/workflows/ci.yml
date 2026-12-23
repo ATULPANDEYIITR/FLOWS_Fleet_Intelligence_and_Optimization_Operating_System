@@ -26,6 +26,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
@@ -46,10 +48,18 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Build container image
         run: docker build --pull -t flows-fleet-planner:test .
-      - name: Run sample workload in container
+      - name: Run sample workload with restricted privileges
         shell: bash
         run: |
           set -o pipefail
-          docker run --rm flows-fleet-planner:test --input data/sample_fleet.json | python -m json.tool
+          docker run --rm \
+            --network=none \
+            --read-only \
+            --cap-drop=ALL \
+            --security-opt=no-new-privileges \
+            flows-fleet-planner:test \
+            --input data/sample_fleet.json | python -m json.tool
