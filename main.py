@@ -1,10 +1,7 @@
-"""
-FLOWS_Fleet_Intelligence_and_Optimization_Operating_System
-"""
+"""Backward-compatible entry point for the FLOWS command-line planner."""
 
-def main():
-    print("Project initialized successfully.")
+from flows.cli import main
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -1,0 +1,42 @@
+{
+  "vehicles": [
+    {
+      "id": "TRK-01",
+      "capacity_kg": 1000,
+      "latitude": 28.6139,
+      "longitude": 77.2090
+    },
+    {
+      "id": "TRK-02",
+      "capacity_kg": 700,
+      "latitude": 28.5355,
+      "longitude": 77.3910
+    }
+  ],
+  "stops": [
+    {
+      "id": "STOP-001",
+      "demand_kg": 450,
+      "latitude": 28.6200,
+      "longitude": 77.2100
+    },
+    {
+      "id": "STOP-002",
+      "demand_kg": 300,
+      "latitude": 28.6300,
+      "longitude": 77.2200
+    },
+    {
+      "id": "STOP-003",
+      "demand_kg": 250,
+      "latitude": 28.5400,
+      "longitude": 77.3800
+    },
+    {
+      "id": "STOP-004",
+      "demand_kg": 200,
+      "latitude": 28.5500,
+      "longitude": 77.3700
+    }
+  ]
+}
