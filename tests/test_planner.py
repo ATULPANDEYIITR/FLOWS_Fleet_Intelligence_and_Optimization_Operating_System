@@ -1,5 +1,6 @@
 """Unit tests for validation, capacity assignment, and route planning."""
 
+import json
 import math
 from pathlib import Path
 import tempfile
@@ -229,6 +230,14 @@ class InputFileTests(unittest.TestCase):
         path = self.write_input(b'{"vehicles": [], "stops": [], "extra": '+ (b"[" * 12000) + b"null" + (b"]" * 12000) + b"}")
         with self.assertRaisesRegex(ValidationError, "nesting exceeds"):
             load_problem(path)
+
+    def test_brackets_inside_json_strings_do_not_count_as_nesting(self):
+        identifier = "[" * 150 + "]" * 150
+        payload = {
+            "vehicles": [{"id": identifier, "capacity_kg": 1, "latitude": 0, "longitude": 0}],
+            "stops": [],
+        }
+        self.assertEqual(load_problem(self.write_input(json.dumps(payload).encode("utf-8"))).vehicles[0].id, identifier)
 
     def test_vehicle_count_is_bounded(self):
         vehicle = {"id": "V", "capacity_kg": 1, "latitude": 0, "longitude": 0}

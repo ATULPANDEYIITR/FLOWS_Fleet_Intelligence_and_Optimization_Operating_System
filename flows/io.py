@@ -11,6 +11,7 @@ from .models import DeliveryStop, PlanningProblem, ValidationError, Vehicle
 MAX_INPUT_BYTES = 5 * 1024 * 1024
 MAX_VEHICLES = 100
 MAX_STOPS = 1000
+MAX_JSON_DEPTH = 100
 
 _ROOT_FIELDS = {"vehicles", "stops"}
 _VEHICLE_FIELDS = {"id", "capacity_kg", "latitude", "longitude"}
@@ -42,6 +43,33 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 def _reject_constant(value: str) -> None:
     """Reject JavaScript-style NaN and Infinity tokens outside JSON."""
     raise ValidationError(f"JSON value '{value}' is not permitted; use a finite number.")
+
+
+def _validate_json_depth(raw: str) -> None:
+    """Bound nested JSON containers without counting delimiters inside strings."""
+    depth = 0
+    in_string = False
+    escaped = False
+    for character in raw:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif character == "\\":
+                escaped = True
+            elif character == '"':
+                in_string = False
+            continue
+
+        if character == '"':
+            in_string = True
+        elif character in "[{":
+            depth += 1
+            if depth > MAX_JSON_DEPTH:
+                raise ValidationError(
+                    f"JSON nesting exceeds the supported limit of {MAX_JSON_DEPTH} levels."
+                )
+        elif character in "]}" and depth > 0:
+            depth -= 1
 
 
 def problem_from_dict(payload: Any) -> PlanningProblem:
@@ -85,6 +113,7 @@ def load_problem(path: Path) -> PlanningProblem:
     except UnicodeDecodeError as exc:
         raise ValidationError(f"input file '{path}' is not valid UTF-8.") from exc
 
+    _validate_json_depth(raw)
     try:
         payload = json.loads(
             raw,
