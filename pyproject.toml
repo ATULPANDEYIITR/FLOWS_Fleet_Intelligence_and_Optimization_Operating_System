@@ -1,3 +1,7 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "flows-fleet-planner"
 version = "1.2.0"
@@ -5,6 +9,12 @@ description = "Capacity-aware fleet assignment and deterministic delivery route 
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []
+
+[project.scripts]
+flows = "flows.cli:main"
+
+[tool.setuptools]
+packages = ["flows"]
 
 [tool.pyright]
 pythonVersion = "3.11"
