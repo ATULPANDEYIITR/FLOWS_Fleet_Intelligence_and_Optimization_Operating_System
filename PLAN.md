@@ -15,8 +15,12 @@ FLOWS is a local fleet-planning command-line application. It accepts a JSON flee
 - [x] Unit and CLI tests covering success, validation, capacity, geometry, and failure paths.
 - [x] CI matrix covering supported Python versions and a sample-run smoke test.
 - [x] README, changelog, progress log, environment template, ignore rules, and container instructions.
-- [ ] Fresh remote clone and full GitHub Actions verification.
-- [ ] Annotated backup tag and release tag.
+- [x] GitHub Actions matrix verification on Python 3.10, 3.11, 3.12, and 3.13 (all jobs passed).
+- [ ] Fresh remote clone (blocked because the execution shell cannot resolve github.com; the committed remote tree was verified through the GitHub API).
+- [x] Preserve the original state on the `backup-before-agent` branch.
+- [ ] Annotated backup tag and release tag (the connected GitHub actions do not expose tag-object/ref creation).
+- [x] Dockerfile prepared for local container execution.
+- [ ] Docker build verification (Docker is unavailable in the execution environment).
 - [ ] Hosted deployment (not applicable to a local batch CLI without a configured hosting target).
 
 ## Prioritized milestones
