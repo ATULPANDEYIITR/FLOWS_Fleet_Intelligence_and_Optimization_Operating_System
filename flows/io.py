@@ -91,8 +91,10 @@ def load_problem(path: Path) -> PlanningProblem:
             object_pairs_hook=_unique_object,
             parse_constant=_reject_constant,
         )
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, ValidationError):
         raise
     except RecursionError as exc:
         raise ValidationError("JSON nesting exceeds the supported parser limit.") from exc
+    except ValueError as exc:
+        raise ValidationError("JSON contains a numeric value outside the supported parser range.") from exc
     return problem_from_dict(payload)

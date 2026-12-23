@@ -208,6 +208,13 @@ class InputFileTests(unittest.TestCase):
         with self.assertRaisesRegex(ValidationError, "not permitted"):
             load_problem(path)
 
+    def test_extremely_long_integer_token_is_rejected_cleanly(self):
+        path = self.write_input(
+            b'{"vehicles": [{"id":"V1","capacity_kg":' + (b"9" * 5000) + b',"latitude":0,"longitude":0}],"stops": []}'
+        )
+        with self.assertRaisesRegex(ValidationError, "numeric value outside"):
+            load_problem(path)
+
     def test_input_file_size_is_bounded(self):
         path = self.write_input(b" " * (MAX_INPUT_BYTES + 1))
         with self.assertRaisesRegex(ValidationError, "size limit"):
