@@ -10,19 +10,24 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: flows-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     name: Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
       - name: Compile source and tests
@@ -30,6 +35,21 @@ jobs:
       - name: Run test suite
         run: python -m unittest discover -s tests -v
       - name: Run sample planning workflow
-        run: python main.py --input data/sample_fleet.json --output /tmp/fleet-plan.json
+        run: python -m flows --input data/sample_fleet.json --output "$RUNNER_TEMP/fleet-plan.json"
       - name: Validate generated JSON
-        run: python -m json.tool /tmp/fleet-plan.json
+        run: python -m json.tool "$RUNNER_TEMP/fleet-plan.json"
+
+  container:
+    name: Docker image smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Build container image
+        run: docker build --pull -t flows-fleet-planner:test .
+      - name: Run sample workload in container
+        shell: bash
+        run: |
+          set -o pipefail
+          docker run --rm flows-fleet-planner:test --input data/sample_fleet.json | python -m json.tool

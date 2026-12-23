@@ -3,16 +3,33 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 import math
 
 from .models import DeliveryStop, PlanningProblem, Vehicle
 
 EARTH_RADIUS_KM = 6371.0088
+_CAPACITY_TOLERANCE_KG = 1e-9
 _IMPROVEMENT_EPSILON_KM = 1e-9
 
 
 class PlanningError(RuntimeError):
     """Raised when the workload cannot be assigned to the available fleet."""
+
+
+@lru_cache(maxsize=250_000)
+def _haversine_cached(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Calculate a distance for canonical, validated coordinates."""
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    delta_phi = math.radians(lat2 - lat1)
+    delta_lambda = math.radians(lon2 - lon1)
+    haversine = (
+        math.sin(delta_phi / 2) ** 2
+        + math.cos(phi1) * math.cos(phi2) * math.sin(delta_lambda / 2) ** 2
+    )
+    haversine = min(1.0, max(0.0, haversine))
+    central_angle = 2 * math.atan2(math.sqrt(haversine), math.sqrt(1.0 - haversine))
+    return EARTH_RADIUS_KM * central_angle
 
 
 def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -29,20 +46,18 @@ def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
         valid = False
     if not valid:
         raise ValueError("coordinates must be finite numbers")
+
+    lat1, lon1, lat2, lon2 = (float(value) for value in values)
     if not -90 <= lat1 <= 90 or not -90 <= lat2 <= 90:
         raise ValueError("latitude must be between -90 and 90")
     if not -180 <= lon1 <= 180 or not -180 <= lon2 <= 180:
         raise ValueError("longitude must be between -180 and 180")
 
-    phi1, phi2 = math.radians(lat1), math.radians(lat2)
-    delta_phi = math.radians(lat2 - lat1)
-    delta_lambda = math.radians(lon2 - lon1)
-    haversine = (
-        math.sin(delta_phi / 2) ** 2
-        + math.cos(phi1) * math.cos(phi2) * math.sin(delta_lambda / 2) ** 2
-    )
-    central_angle = 2 * math.atan2(math.sqrt(haversine), math.sqrt(max(0.0, 1.0 - haversine)))
-    return EARTH_RADIUS_KM * central_angle
+    first = (lat1, lon1)
+    second = (lat2, lon2)
+    if second < first:
+        first, second = second, first
+    return _haversine_cached(first[0], first[1], second[0], second[1])
 
 
 def _distance_between(first: Vehicle | DeliveryStop, second: Vehicle | DeliveryStop) -> float:
@@ -52,10 +67,13 @@ def _distance_between(first: Vehicle | DeliveryStop, second: Vehicle | DeliveryS
 def _route_distance(vehicle: Vehicle, route: list[DeliveryStop]) -> float:
     if not route:
         return 0.0
-    distance = _distance_between(vehicle, route[0])
-    distance += sum(_distance_between(route[index], route[index + 1]) for index in range(len(route) - 1))
-    distance += _distance_between(route[-1], vehicle)
-    return distance
+    segments = [_distance_between(vehicle, route[0])]
+    segments.extend(
+        _distance_between(route[index], route[index + 1])
+        for index in range(len(route) - 1)
+    )
+    segments.append(_distance_between(route[-1], vehicle))
+    return math.fsum(segments)
 
 
 def _insertion_cost(vehicle: Vehicle, route: list[DeliveryStop], stop: DeliveryStop, position: int) -> float:
@@ -138,18 +156,25 @@ def plan_fleet(problem: PlanningProblem) -> FleetPlan:
     """
     vehicles = sorted(problem.vehicles, key=lambda vehicle: vehicle.id)
     stops = sorted(problem.stops, key=lambda stop: (-stop.demand_kg, stop.id))
+    vehicle_by_id = {vehicle.id: vehicle for vehicle in vehicles}
     assigned: dict[str, list[DeliveryStop]] = {vehicle.id: [] for vehicle in vehicles}
     loads: dict[str, float] = {vehicle.id: 0.0 for vehicle in vehicles}
+
     for stop in stops:
         candidates: list[tuple[float, float, str, int]] = []
         for vehicle in vehicles:
             remaining = vehicle.capacity_kg - loads[vehicle.id]
-            if stop.demand_kg > remaining + _IMPROVEMENT_EPSILON_KM:
+            if stop.demand_kg > remaining and not math.isclose(
+                stop.demand_kg,
+                remaining,
+                rel_tol=0.0,
+                abs_tol=_CAPACITY_TOLERANCE_KG,
+            ):
                 continue
+            remaining_after = max(0.0, remaining - stop.demand_kg)
             route = assigned[vehicle.id]
             for position in range(len(route) + 1):
                 added_distance = _insertion_cost(vehicle, route, stop, position)
-                remaining_after = remaining - stop.demand_kg
                 candidates.append((remaining_after, added_distance, vehicle.id, position))
 
         if not candidates:
@@ -162,7 +187,16 @@ def plan_fleet(problem: PlanningProblem) -> FleetPlan:
 
         _, _, vehicle_id, position = min(candidates)
         assigned[vehicle_id].insert(position, stop)
-        loads[vehicle_id] += stop.demand_kg
+        vehicle = vehicle_by_id[vehicle_id]
+        new_load = math.fsum((loads[vehicle_id], stop.demand_kg))
+        if new_load > vehicle.capacity_kg and math.isclose(
+            new_load,
+            vehicle.capacity_kg,
+            rel_tol=0.0,
+            abs_tol=_CAPACITY_TOLERANCE_KG,
+        ):
+            new_load = vehicle.capacity_kg
+        loads[vehicle_id] = new_load
 
     route_results: list[VehicleRoute] = []
     for vehicle in vehicles:
@@ -180,9 +214,14 @@ def plan_fleet(problem: PlanningProblem) -> FleetPlan:
             )
         )
 
+    try:
+        total_load = math.fsum(loads.values())
+    except OverflowError as exc:
+        raise PlanningError("aggregate assigned payload exceeds the supported numeric range") from exc
+
     return FleetPlan(
         routes=tuple(route_results),
         stops_assigned=len(problem.stops),
-        total_load_kg=sum(loads.values()),
-        total_distance_km=sum(route.distance_km for route in route_results),
+        total_load_kg=total_load,
+        total_distance_km=math.fsum(route.distance_km for route in route_results),
     )

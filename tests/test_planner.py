@@ -1,9 +1,11 @@
 """Unit tests for validation, capacity assignment, and route planning."""
 
 import math
+from pathlib import Path
+import tempfile
 import unittest
 
-from flows.io import problem_from_dict
+from flows.io import MAX_INPUT_BYTES, MAX_STOPS, MAX_VEHICLES, load_problem, problem_from_dict
 from flows.models import DeliveryStop, PlanningProblem, ValidationError, Vehicle
 from flows.planner import PlanningError, _improve_two_opt, _route_distance, haversine_km, plan_fleet
 
@@ -34,6 +36,12 @@ class DistanceTests(unittest.TestCase):
     def test_oversized_integer_coordinate_is_rejected(self):
         with self.assertRaises(ValueError):
             haversine_km(0, 0, 10**1000, 0)
+
+    def test_antimeridian_uses_shortest_longitude_arc(self):
+        self.assertAlmostEqual(haversine_km(0, 179, 0, -179), 222.39, delta=0.1)
+
+    def test_antipodal_points_are_half_a_circumference_apart(self):
+        self.assertAlmostEqual(haversine_km(0, 0, 0, 180), math.pi * 6371.0088, places=6)
 
 
 class ValidationTests(unittest.TestCase):
@@ -66,8 +74,16 @@ class ValidationTests(unittest.TestCase):
             problem_from_dict(payload)
 
     def test_empty_vehicle_list_is_rejected(self):
-        with self.assertRaisesRegex(ValidationError, "at least one vehicle"):
+        with self.assertRaisesRegex(ValidationError, "non-empty tuple"):
             problem_from_dict({"vehicles": [], "stops": []})
+
+    def test_planning_problem_rejects_mutable_vehicle_collection(self):
+        with self.assertRaisesRegex(ValidationError, "non-empty tuple"):
+            PlanningProblem([make_vehicle()], ())
+
+    def test_planning_problem_rejects_invalid_stop_instances(self):
+        with self.assertRaisesRegex(ValidationError, "DeliveryStop instances"):
+            PlanningProblem((make_vehicle(),), (object(),))
 
 
 class PlanningTests(unittest.TestCase):
@@ -80,6 +96,15 @@ class PlanningTests(unittest.TestCase):
         assigned = [stop_id for route in result.routes for stop_id in route.stop_ids]
         self.assertCountEqual(assigned, ["S1", "S2", "S3"])
         self.assertEqual(len(assigned), len(set(assigned)))
+
+    def test_floating_point_rounding_at_exact_capacity_is_safe(self):
+        problem = PlanningProblem(
+            (make_vehicle(capacity=0.3),),
+            (make_stop("S1", 0.1), make_stop("S2", 0.2, longitude=0.2)),
+        )
+        route = plan_fleet(problem).routes[0]
+        self.assertEqual(route.load_kg, route.capacity_kg)
+        self.assertLessEqual(route.load_kg, route.capacity_kg)
 
     def test_vehicle_load_never_exceeds_capacity(self):
         problem = PlanningProblem(
@@ -108,6 +133,18 @@ class PlanningTests(unittest.TestCase):
         problem = PlanningProblem((make_vehicle(capacity=5),), (make_stop("S1", 4), make_stop("S2", 2)))
         with self.assertRaises(PlanningError):
             plan_fleet(problem)
+
+    def test_aggregate_payload_overflow_returns_planning_error(self):
+        vehicles = (
+            make_vehicle("V1", 1.5e308),
+            make_vehicle("V2", 1.5e308, longitude=1),
+        )
+        stops = (
+            make_stop("S1", 1.5e308, longitude=0),
+            make_stop("S2", 1.5e308, longitude=1),
+        )
+        with self.assertRaisesRegex(PlanningError, "aggregate assigned payload"):
+            plan_fleet(PlanningProblem(vehicles, stops))
 
     def test_two_opt_reduces_a_crossing_route(self):
         vehicle = make_vehicle(latitude=0, longitude=0)
@@ -142,6 +179,62 @@ class PlanningTests(unittest.TestCase):
         self.assertEqual(result.total_load_kg, sum(route.load_kg for route in result.routes))
         self.assertAlmostEqual(result.total_distance_km, sum(route.distance_km for route in result.routes))
         self.assertEqual(result.routes[0].utilization_pct, 40.0)
+
+
+class InputFileTests(unittest.TestCase):
+    def write_input(self, content: bytes) -> Path:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / "workload.json"
+        path.write_bytes(content)
+        return path
+
+    def test_duplicate_json_keys_are_rejected(self):
+        path = self.write_input(b'{"vehicles": [], "vehicles": [], "stops": []}')
+        with self.assertRaisesRegex(ValidationError, "duplicate key 'vehicles'"):
+            load_problem(path)
+
+    def test_non_standard_nan_constant_is_rejected(self):
+        path = self.write_input(
+            b'{"vehicles": [{"id":"V1","capacity_kg":NaN,"latitude":0,"longitude":0}],"stops": []}'
+        )
+        with self.assertRaisesRegex(ValidationError, "not permitted"):
+            load_problem(path)
+
+    def test_non_standard_infinity_constant_is_rejected(self):
+        path = self.write_input(
+            b'{"vehicles": [{"id":"V1","capacity_kg":Infinity,"latitude":0,"longitude":0}],"stops": []}'
+        )
+        with self.assertRaisesRegex(ValidationError, "not permitted"):
+            load_problem(path)
+
+    def test_input_file_size_is_bounded(self):
+        path = self.write_input(b" " * (MAX_INPUT_BYTES + 1))
+        with self.assertRaisesRegex(ValidationError, "size limit"):
+            load_problem(path)
+
+    def test_invalid_utf8_is_rejected(self):
+        path = self.write_input(b"{\xff}")
+        with self.assertRaisesRegex(ValidationError, "not valid UTF-8"):
+            load_problem(path)
+
+    def test_excessive_json_nesting_is_rejected_cleanly(self):
+        path = self.write_input(b'{"vehicles": [], "stops": [], "extra": '+ (b"[" * 12000) + b"null" + (b"]" * 12000) + b"}")
+        with self.assertRaisesRegex(ValidationError, "nesting exceeds"):
+            load_problem(path)
+
+    def test_vehicle_count_is_bounded(self):
+        vehicle = {"id": "V", "capacity_kg": 1, "latitude": 0, "longitude": 0}
+        payload = {"vehicles": [vehicle] * (MAX_VEHICLES + 1), "stops": []}
+        with self.assertRaisesRegex(ValidationError, "more than"):
+            problem_from_dict(payload)
+
+    def test_stop_count_is_bounded(self):
+        vehicle = {"id": "V", "capacity_kg": 1, "latitude": 0, "longitude": 0}
+        stop = {"id": "S", "demand_kg": 0.1, "latitude": 0, "longitude": 0}
+        payload = {"vehicles": [vehicle], "stops": [stop] * (MAX_STOPS + 1)}
+        with self.assertRaisesRegex(ValidationError, "more than"):
+            problem_from_dict(payload)
 
 
 if __name__ == "__main__":

@@ -19,7 +19,13 @@ def _identifier(value: Any, field: str) -> str:
     return value
 
 
-def _number(value: Any, field: str, *, minimum: float | None = None, maximum: float | None = None) -> float:
+def _number(
+    value: Any,
+    field: str,
+    *,
+    minimum: float | None = None,
+    maximum: float | None = None,
+) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValidationError(f"{field} must be a number.")
     try:
@@ -69,14 +75,21 @@ class DeliveryStop:
 
 @dataclass(frozen=True, slots=True)
 class PlanningProblem:
-    """A complete fleet and delivery workload."""
+    """A complete, immutable fleet and delivery workload."""
 
     vehicles: tuple[Vehicle, ...]
     stops: tuple[DeliveryStop, ...]
 
     def __post_init__(self) -> None:
-        if not self.vehicles:
-            raise ValidationError("vehicles must contain at least one vehicle.")
+        if not isinstance(self.vehicles, tuple) or not self.vehicles:
+            raise ValidationError("vehicles must be a non-empty tuple.")
+        if not isinstance(self.stops, tuple):
+            raise ValidationError("stops must be a tuple.")
+        if any(not isinstance(vehicle, Vehicle) for vehicle in self.vehicles):
+            raise ValidationError("vehicles must contain only Vehicle instances.")
+        if any(not isinstance(stop, DeliveryStop) for stop in self.stops):
+            raise ValidationError("stops must contain only DeliveryStop instances.")
+
         vehicle_ids = [vehicle.id for vehicle in self.vehicles]
         stop_ids = [stop.id for stop in self.stops]
         if len(vehicle_ids) != len(set(vehicle_ids)):

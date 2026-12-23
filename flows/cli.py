@@ -10,6 +10,7 @@ import sys
 import tempfile
 from typing import Sequence
 
+from . import __version__
 from .io import load_problem
 from .models import ValidationError
 from .planner import PlanningError, plan_fleet
@@ -22,8 +23,20 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--input", required=True, type=Path, help="path to a UTF-8 JSON fleet workload")
     parser.add_argument("--output", type=Path, help="write the JSON plan to this path instead of standard output")
-    parser.add_argument("--version", action="version", version="FLOWS 1.0.0")
+    parser.add_argument("--version", action="version", version=f"FLOWS {__version__}")
     return parser
+
+
+def _same_file_path(source: Path, destination: Path) -> bool:
+    """Return true for equal paths, symlinks, and existing hard links."""
+    try:
+        if source.resolve() == destination.resolve():
+            return True
+        return source.samefile(destination)
+    except FileNotFoundError:
+        return False
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise ValidationError("input and output paths cannot be compared safely.") from exc
 
 
 def _write_atomically(destination: Path, content: str) -> None:
@@ -55,6 +68,8 @@ def _write_atomically(destination: Path, content: str) -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
+        if args.output is not None and _same_file_path(args.input, args.output):
+            raise ValidationError("--output must not refer to the input file; choose a different destination.")
         problem = load_problem(args.input)
         plan = plan_fleet(problem)
         rendered = json.dumps(plan.to_dict(), indent=2, sort_keys=True, allow_nan=False) + "\n"

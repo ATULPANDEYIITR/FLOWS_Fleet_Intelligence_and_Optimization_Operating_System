@@ -2,40 +2,43 @@
 
 ## Project purpose
 
-FLOWS is a local fleet-planning command-line application. It accepts a JSON fleet and delivery workload, assigns every delivery to a vehicle without exceeding payload capacity, builds depot-return routes, and emits a machine-readable operating plan. The initial implementation is dependency-free and does not claim to solve the vehicle-routing problem to a global optimum.
+FLOWS is a local fleet-planning command-line application. It accepts a JSON fleet and delivery workload, assigns every delivery to a vehicle without exceeding payload capacity, builds depot-return routes, and emits a machine-readable operating plan. It is a deterministic planning heuristic, not an exact vehicle-routing solver or a live road-navigation service.
 
 ## Definition of done
 
-- [x] A documented, versioned JSON input contract for vehicles and delivery stops.
-- [x] Validation for required fields, IDs, numeric values, finite values, coordinates, and payload capacity.
-- [x] Deterministic capacity-aware vehicle assignment.
-- [x] Route construction with depot return distance and a local 2-opt improvement pass.
-- [x] CLI output to standard output or an atomically replaced JSON file.
-- [x] Actionable non-zero exits for malformed input, I/O failures, and infeasible workloads.
-- [x] Unit and CLI tests covering success, validation, capacity, geometry, and failure paths.
-- [x] CI matrix covering supported Python versions and a sample-run smoke test.
-- [x] README, changelog, progress log, environment template, ignore rules, and container instructions.
-- [x] GitHub Actions matrix verification on Python 3.10, 3.11, 3.12, and 3.13 (all jobs passed).
-- [ ] Fresh remote clone (blocked because the execution shell cannot resolve github.com; the committed remote tree was verified through the GitHub API).
-- [x] Preserve the original state on the `backup-before-agent` branch.
-- [ ] Annotated backup tag and release tag (the connected GitHub actions do not expose tag-object/ref creation).
-- [x] Dockerfile prepared for local container execution.
-- [ ] Docker build verification (Docker is unavailable in the execution environment).
-- [ ] Hosted deployment (not applicable to a local batch CLI without a configured hosting target).
+- [x] Document the vehicle and delivery JSON contract.
+- [x] Validate required fields, identifiers, positive payload values, finite numbers, coordinate ranges, and unique IDs.
+- [x] Reject duplicate JSON keys, non-standard `NaN`/`Infinity` tokens, invalid UTF-8, and excessive JSON nesting.
+- [x] Bound file size (5 MiB), vehicle count (100), and stop count (1,000).
+- [x] Preserve source workloads by rejecting output paths that resolve to the input through a path alias, symlink, or hard link.
+- [x] Provide stable JSON output to standard output or an atomically replaced output file.
+- [x] Provide both `python main.py` and `python -m flows` entry points with one centralized version string.
+- [x] Assign every accepted stop exactly once or return a clear infeasibility error.
+- [x] Enforce vehicle capacity with an explicit small floating-point tolerance and avoid unbounded aggregate numeric overflow.
+- [x] Build depot-return routes using Haversine great-circle distances, cheapest insertion, and deterministic 2-opt refinement.
+- [x] Add tests for geometry boundaries, model validation, malformed and hostile input, capacity edges, output safety, and CLI execution.
+- [x] Document algorithm limits, setup, input/output, security boundaries, Docker, CI, and troubleshooting.
+- [x] Configure CI for supported Python 3.11, 3.12, 3.13, and 3.14 releases.
+- [x] Add a Docker build and sample-run smoke test to CI.
+- [ ] Confirm the second-refinement GitHub Actions run for the latest commit, including the container job.
+- [ ] Perform a fresh remote clone and README-only install/run verification. The shell environment cannot resolve `github.com`; use the connected GitHub API and remote CI for the remaining verification.
+- [ ] Create annotated backup and release tags. The connected GitHub action set does not expose Git tag-object or tag-ref creation; the original state is preserved on `backup-before-agent`.
+- [ ] Hosted deployment is not applicable to this batch CLI without a configured hosting target. No paid service or production resource will be created.
 
 ## Prioritized milestones
 
-1. **Core engine**: implement validated domain models, geodesic distance, capacity assignment, route insertion, and 2-opt refinement.
-2. **Operational interface**: add strict JSON loading, stable JSON output, actionable errors, sample data, and CLI tests.
-3. **Quality gates**: add a standard-library unit suite and GitHub Actions matrix; remove the unused C++ hello-world scaffold.
-4. **Operations and documentation**: document algorithms, constraints, security boundaries, setup, usage, Docker, CI, and troubleshooting; maintain this plan and `PROGRESS.md`.
-5. **Release readiness**: verify remote CI, fresh clone behavior, and release metadata where the connected GitHub capabilities permit.
+1. **Core engine**: validated domain models, geodesic distance, capacity assignment, route insertion, and 2-opt refinement. Completed.
+2. **Operational interface**: strict JSON loading, stable output, actionable errors, sample data, and CLI tests. Completed.
+3. **Quality and resilience**: supported Python matrix, regression tests, input bounds, source-file overwrite protection, and container smoke test. Implemented; latest remote run pending.
+4. **Operations and documentation**: README, changelog, plan, progress log, environment template, ignore rules, Docker instructions, and troubleshooting. Completed.
+5. **Release readiness**: remote CI, clean-clone verification, and release metadata where available. CI pending; clean clone and tags blocked by tool/environment capabilities.
 
 ## Decisions and constraints
 
-- Python 3.10+ and the standard library only: predictable local setup without third-party package or supply-chain requirements.
-- Coordinates are latitude/longitude in decimal degrees; route lengths are great-circle kilometres (Haversine), not road-network ETAs.
+- Python 3.11+ and the Python standard library only. Python 3.10 was dropped because it reached end of life on 2026-10-01.
+- Coordinates are decimal-degree latitude/longitude; distances are great-circle kilometres, not road distances or ETAs.
 - Each vehicle starts and finishes at its configured depot coordinate.
-- Capacity is payload weight in kilograms. Time windows, vehicle dimensions, road restrictions, traffic, fuel, driver shifts, and live telematics are outside this initial scope.
-- Assignment uses best-fit-decreasing capacity packing, cheapest insertion, and deterministic 2-opt local search. This is a heuristic and does not guarantee a globally shortest or feasible solution for every mathematically feasible bin-packing instance.
-- No hosted service, database, telemetry, secrets, or external API is introduced.
+- Capacity is payload weight in kilograms. Time windows, vehicle dimensions, traffic, fuel, driver shifts, live GPS, telematics, and road-network routing remain outside scope.
+- Assignment uses best-fit-decreasing capacity packing, cheapest insertion, and deterministic 2-opt. The heuristic can fail to find a feasible packing even when another assignment exists; it never silently drops stops.
+- Input guardrails are fixed at 5 MiB, 100 vehicles, and 1,000 delivery stops for predictable local processing.
+- No hosted service, database, telemetry, secret, external routing API, or paid integration is introduced.

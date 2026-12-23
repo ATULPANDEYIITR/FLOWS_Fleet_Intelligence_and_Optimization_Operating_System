@@ -16,7 +16,7 @@ The planner is a deterministic heuristic, not an exact vehicle-routing solver. I
 
 ## Requirements
 
-- Python 3.10 or newer.
+- Python 3.11 or newer (supported CI matrix: 3.11 through 3.14).
 - No third-party Python packages.
 - Docker is optional and only needed for the container workflow.
 
@@ -26,6 +26,12 @@ From the repository root:
 
 ```bash
 python main.py --input data/sample_fleet.json
+```
+
+The package entry point is also available:
+
+```bash
+python -m flows --input data/sample_fleet.json
 ```
 
 Write the plan to a file:
@@ -40,7 +46,7 @@ Check the CLI version:
 python main.py --version
 ```
 
-The command exits with status `0` on success and `2` when input, I/O, or planning fails. Errors are written to standard error. Output files are replaced atomically after a complete plan is rendered.
+The command exits with status `0` on success and `2` when input, I/O, or planning fails. Errors are written to standard error. Output files are replaced atomically after a complete plan is rendered. The CLI refuses to overwrite the input file, including through a symlink or hard link.
 
 ## Input format
 
@@ -64,7 +70,7 @@ Each stop requires:
 | `latitude` | number | Stop latitude, from -90 to 90 |
 | `longitude` | number | Stop longitude, from -180 to 180 |
 
-At least one vehicle is required. The `stops` array may be empty. IDs must be non-empty and have no leading or trailing whitespace. Booleans, NaN, and infinite numeric values are invalid. All distances use decimal-degree coordinates and kilometres.
+At least one vehicle is required. The `stops` array may be empty. IDs must be non-empty and have no leading or trailing whitespace. Duplicate JSON object keys, booleans, NaN, and infinite numeric values are rejected. The input file is limited to 5 MiB, 100 vehicles, and 1,000 stops to bound memory and route-planning work. All distances use decimal-degree coordinates and kilometres.
 
 A minimal workload looks like this:
 
@@ -110,6 +116,7 @@ flows/
   io.py                  Strict JSON loading and schema checks
   planner.py             Capacity assignment, Haversine, insertion, 2-opt
   cli.py                 Argument parsing, error handling, atomic output
+  __main__.py             python -m flows entry point
 data/
   sample_fleet.json      Runnable example workload
 tests/
@@ -139,7 +146,7 @@ python main.py --input data/sample_fleet.json --output /tmp/fleet-plan.json
 python -m json.tool /tmp/fleet-plan.json
 ```
 
-GitHub Actions runs compilation, the unit and CLI tests, and a sample planning smoke test on Python 3.10, 3.11, 3.12, and 3.13 for pushes and pull requests targeting `main`.
+GitHub Actions runs compilation, the unit and CLI tests, and a sample planning smoke test on Python 3.11, 3.12, 3.13, and 3.14 for pushes and pull requests targeting `main`. A separate container job builds the Docker image and runs the bundled workload without publishing the image.
 
 ## Docker
 
@@ -164,7 +171,7 @@ docker run --rm \
   --input /workload/sample_fleet.json > fleet-plan.json
 ```
 
-The container runs as a non-root user and does not expose a network port.
+The container uses the supported Python 3.14 slim image, runs as a non-root user, and does not expose a network port. CI builds the image and runs the sample workload as a smoke test.
 
 ## Deployment
 
@@ -174,7 +181,7 @@ FLOWS is a batch CLI, not a long-running web service. The Docker image is the de
 
 - The application reads only the input file named by the operator and writes only the requested output path.
 - It makes no network requests and collects no telemetry.
-- Input values are validated before planning; non-finite values and unexpected fields are rejected.
+- Input values are validated before planning; duplicate JSON keys, non-finite values, unexpected fields, and excessive JSON nesting are rejected. Input size and array counts are bounded.
 - The output is rendered fully before an atomic replacement, reducing the chance of leaving a partially written result.
 - Avoid including personal or sensitive information in vehicle and stop IDs. Coordinates and workload data remain in local files unless the operator deploys the container elsewhere.
 

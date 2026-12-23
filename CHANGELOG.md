@@ -1,17 +1,27 @@
 # Changelog
 
-All notable changes to FLOWS are recorded here.
+All notable changes to FLOWS are documented here.
 
-## [1.0.0] - 2026-12-23
+## 1.1.0 - 2026-12-23
 
 ### Added
 
-- Capacity-aware vehicle assignment and deterministic delivery route construction.
-- Haversine great-circle distance, depot-return accounting, and 2-opt local route refinement.
-- Strict JSON validation and a CLI that writes to standard output or atomically replaces an output file.
-- Sample fleet workload, unit and CLI tests, Python CI matrix, and Docker packaging.
-- Project plan, operating guide, environment template, and progress log.
+- Strict JSON parsing that rejects duplicate object keys, non-standard numeric constants, invalid UTF-8, and excessive nesting.
+- Input limits of 5 MiB, 100 vehicles, and 1,000 delivery stops.
+- Protection against writing a plan over its source input, including path aliases, symlinks, and hard links.
+- Bounded symmetric great-circle distance caching and safer antimeridian/antipodal calculations.
+- Explicit handling of floating-point capacity boundaries and aggregate payload overflow.
+- A `python -m flows` entry point alongside the backward-compatible `main.py` entry point.
+- CI coverage for supported Python 3.11 through 3.14 and a Docker image build/run smoke test.
 
-### Removed
+### Changed
 
-- Unused C++ initialization-only executable and CMake scaffold.
+- Require Python 3.11 or newer because Python 3.10 reached end of life in October 2026.
+- Centralize the CLI version string in the package metadata.
+- Enforce immutable tuple-based planning collections.
+- Update the Docker base image and GitHub Actions to supported major releases.
+
+## 1.0.0 - 2026-12-23
+
+- Initial capacity-aware fleet planner, JSON CLI, Haversine route estimation, deterministic insertion, and 2-opt improvement.
+- Unit and CLI tests, GitHub Actions matrix, Docker image, and operating documentation.

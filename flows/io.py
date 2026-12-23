@@ -1,4 +1,4 @@
-"""Input loading and schema validation for FLOWS JSON workloads."""
+"""Bounded, strict JSON input loading for FLOWS workloads."""
 
 from __future__ import annotations
 
@@ -7,6 +7,10 @@ from pathlib import Path
 from typing import Any
 
 from .models import DeliveryStop, PlanningProblem, ValidationError, Vehicle
+
+MAX_INPUT_BYTES = 5 * 1024 * 1024
+MAX_VEHICLES = 100
+MAX_STOPS = 1000
 
 _ROOT_FIELDS = {"vehicles", "stops"}
 _VEHICLE_FIELDS = {"id", "capacity_kg", "latitude", "longitude"}
@@ -25,6 +29,21 @@ def _object(value: Any, field: str, expected_fields: set[str]) -> dict[str, Any]
     return value
 
 
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Build a JSON object while rejecting ambiguous repeated keys."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValidationError(f"JSON object contains duplicate key '{key}'.")
+        result[key] = value
+    return result
+
+
+def _reject_constant(value: str) -> None:
+    """Reject JavaScript-style NaN and Infinity tokens outside JSON."""
+    raise ValidationError(f"JSON value '{value}' is not permitted; use a finite number.")
+
+
 def problem_from_dict(payload: Any) -> PlanningProblem:
     root = _object(payload, "input", _ROOT_FIELDS)
     vehicles_data = root["vehicles"]
@@ -33,6 +52,10 @@ def problem_from_dict(payload: Any) -> PlanningProblem:
         raise ValidationError("vehicles must be a JSON array.")
     if not isinstance(stops_data, list):
         raise ValidationError("stops must be a JSON array.")
+    if len(vehicles_data) > MAX_VEHICLES:
+        raise ValidationError(f"vehicles cannot contain more than {MAX_VEHICLES} entries.")
+    if len(stops_data) > MAX_STOPS:
+        raise ValidationError(f"stops cannot contain more than {MAX_STOPS} entries.")
 
     vehicles: list[Vehicle] = []
     for index, value in enumerate(vehicles_data):
@@ -48,9 +71,28 @@ def problem_from_dict(payload: Any) -> PlanningProblem:
 
 
 def load_problem(path: Path) -> PlanningProblem:
+    """Read at most the configured input limit and parse strict UTF-8 JSON."""
     try:
-        raw = path.read_text(encoding="utf-8")
+        with path.open("rb") as source:
+            raw_bytes = source.read(MAX_INPUT_BYTES + 1)
+    except OSError:
+        raise
+
+    if len(raw_bytes) > MAX_INPUT_BYTES:
+        raise ValidationError(f"input file exceeds the {MAX_INPUT_BYTES}-byte size limit.")
+    try:
+        raw = raw_bytes.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise ValidationError(f"input file '{path}' is not valid UTF-8.") from exc
-    payload = json.loads(raw)
+
+    try:
+        payload = json.loads(
+            raw,
+            object_pairs_hook=_unique_object,
+            parse_constant=_reject_constant,
+        )
+    except json.JSONDecodeError:
+        raise
+    except RecursionError as exc:
+        raise ValidationError("JSON nesting exceeds the supported parser limit.") from exc
     return problem_from_dict(payload)
