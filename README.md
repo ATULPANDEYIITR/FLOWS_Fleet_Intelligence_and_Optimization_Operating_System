@@ -146,7 +146,7 @@ python main.py --input data/sample_fleet.json --output /tmp/fleet-plan.json
 python -m json.tool /tmp/fleet-plan.json
 ```
 
-GitHub Actions runs compilation, the unit and CLI tests, and a sample planning smoke test on Python 3.11, 3.12, 3.13, and 3.14 for pushes and pull requests targeting `main`. A separate container job builds the Docker image and runs the bundled workload without publishing the image.
+GitHub Actions runs compilation, the unit and CLI tests, and a sample planning smoke test on Python 3.11, 3.12, 3.13, and 3.14 for pushes and pull requests targeting `main`. Checkout credentials are not persisted in the runner's Git configuration. A separate container job builds the image and runs the bundled workload without network access, with a read-only root filesystem, all Linux capabilities dropped, and privilege escalation disabled. The image build context is filtered by `.dockerignore`.
 
 ## Docker
 
@@ -159,7 +159,7 @@ docker build -t flows-fleet-planner .
 Run the bundled example:
 
 ```bash
-docker run --rm flows-fleet-planner
+docker run --rm --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges flows-fleet-planner
 ```
 
 Run a local workload by mounting its directory read-only and writing the plan to a mounted output directory:
@@ -171,7 +171,7 @@ docker run --rm \
   --input /workload/sample_fleet.json > fleet-plan.json
 ```
 
-The container uses the supported Python 3.14 slim image, runs as a non-root user, and does not expose a network port. CI builds the image and runs the sample workload as a smoke test.
+The container uses the supported Python 3.14 slim image, runs as a non-root user, and does not expose a network port. CI additionally verifies operation with no network, a read-only root filesystem, dropped Linux capabilities, and no-new-privileges. `.dockerignore` excludes Git metadata, CI files, tests, virtual environments, bytecode, logs, and environment files from the build context.
 
 ## Deployment
 
@@ -181,6 +181,7 @@ FLOWS is a batch CLI, not a long-running web service. The Docker image is the de
 
 - The application reads only the input file named by the operator and writes only the requested output path.
 - It makes no network requests and collects no telemetry.
+- Docker build context rules exclude `.env` files, Git metadata, CI configuration, tests, virtual environments, logs, and bytecode.
 - Input values are validated before planning; duplicate JSON keys, non-finite values, unexpected fields, and excessive JSON nesting are rejected. Input size and array counts are bounded.
 - The output is rendered fully before an atomic replacement, reducing the chance of leaving a partially written result.
 - Avoid including personal or sensitive information in vehicle and stop IDs. Coordinates and workload data remain in local files unless the operator deploys the container elsewhere.

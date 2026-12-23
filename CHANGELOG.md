@@ -15,6 +15,9 @@ All notable changes to FLOWS are documented here.
 - Explicit handling of floating-point capacity boundaries and aggregate payload overflow.
 - A `python -m flows` entry point alongside the backward-compatible `main.py` entry point.
 - CI coverage for supported Python 3.11 through 3.14 and a Docker image build/run smoke test.
+- A filtered Docker build context that excludes environment files, Git metadata, CI configuration, tests, virtual environments, logs, and bytecode.
+- Restricted container smoke test with no network access, a read-only root filesystem, all Linux capabilities dropped, and no privilege escalation.
+- GitHub Actions checkout steps that do not persist the checkout token in local Git configuration.
 
 ### Changed
 

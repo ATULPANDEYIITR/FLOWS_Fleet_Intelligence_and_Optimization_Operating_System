@@ -19,7 +19,9 @@ FLOWS is a local fleet-planning command-line application. It accepts a JSON flee
 - [x] Add tests for geometry boundaries, model validation, malformed and hostile input, capacity edges, output safety, and CLI execution.
 - [x] Document algorithm limits, setup, input/output, security boundaries, Docker, CI, and troubleshooting.
 - [x] Configure CI for supported Python 3.11, 3.12, 3.13, and 3.14 releases.
-- [x] Add a Docker build and sample-run smoke test to CI.
+- [x] Add a Docker build and sample-run smoke test to CI, exercising the image without network, with a read-only root filesystem, all capabilities dropped, and no privilege escalation.
+- [x] Prevent checkout tokens from being persisted in the CI runner's Git configuration.
+- [x] Exclude environment files, Git metadata, tests, virtual environments, bytecode, and logs from the Docker build context.
 - [x] Pass the expanded local suite (49 tests) and Python compilation on Python 3.13.5.
 - [x] Pass the final GitHub Actions matrix and Docker smoke test. Run [#6](https://github.com/ATULPANDEYIITR/FLOWS_Fleet_Intelligence_and_Optimization_Operating_System/actions/runs/51231759448) passed Python 3.11, 3.12, 3.13, 3.14, and the container job.
 - [x] Verify a fresh hosted-runner checkout, compilation, 49-test suite, sample CLI execution, and JSON output validation. A separate interactive shell clone remains unavailable because this environment cannot resolve `github.com`.
@@ -30,9 +32,9 @@ FLOWS is a local fleet-planning command-line application. It accepts a JSON flee
 
 1. **Core engine**: validated domain models, geodesic distance, capacity assignment, route insertion, and 2-opt refinement. Completed.
 2. **Operational interface**: strict JSON loading, stable output, actionable errors, sample data, and CLI tests. Completed.
-3. **Quality and resilience**: supported Python matrix, regression tests, input bounds, source-file overwrite protection, and container smoke test. Implemented; remote verification pending.
+3. **Quality and resilience**: supported Python matrix, regression tests, input bounds, source-file overwrite protection, filtered container build context, and restricted container smoke test. Completed and remotely verified.
 4. **Operations and documentation**: README, changelog, plan, progress log, environment template, ignore rules, Docker instructions, and troubleshooting. Completed.
-5. **Release readiness**: remote CI, clean-clone verification, and release metadata where available. Remote CI is queued; clean clone and tags are blocked by current environment/tool capabilities.
+5. **Release readiness**: remote CI and hosted-runner checkout verified; annotated tags remain blocked by current GitHub tool capabilities.
 
 ## Decisions and constraints
 
