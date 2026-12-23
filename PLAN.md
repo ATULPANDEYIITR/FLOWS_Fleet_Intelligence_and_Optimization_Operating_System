@@ -8,30 +8,31 @@ FLOWS is a local fleet-planning command-line application. It accepts a JSON flee
 
 - [x] Document the vehicle and delivery JSON contract.
 - [x] Validate required fields, identifiers, positive payload values, finite numbers, coordinate ranges, and unique IDs.
-- [x] Reject duplicate JSON keys, non-standard `NaN`/`Infinity` tokens, invalid UTF-8, and excessive JSON nesting.
+- [x] Reject duplicate JSON keys, non-standard `NaN`/`Infinity` tokens, invalid UTF-8, excessive JSON nesting, and unsupported oversized numeric tokens.
 - [x] Bound file size (5 MiB), vehicle count (100), and stop count (1,000).
 - [x] Preserve source workloads by rejecting output paths that resolve to the input through a path alias, symlink, or hard link.
 - [x] Provide stable JSON output to standard output or an atomically replaced output file.
 - [x] Provide both `python main.py` and `python -m flows` entry points with one centralized version string.
 - [x] Assign every accepted stop exactly once or return a clear infeasibility error.
-- [x] Enforce vehicle capacity with an explicit small floating-point tolerance and avoid unbounded aggregate numeric overflow.
+- [x] Enforce vehicle capacity with an explicit small floating-point tolerance and avoid aggregate numeric overflow.
 - [x] Build depot-return routes using Haversine great-circle distances, cheapest insertion, and deterministic 2-opt refinement.
 - [x] Add tests for geometry boundaries, model validation, malformed and hostile input, capacity edges, output safety, and CLI execution.
 - [x] Document algorithm limits, setup, input/output, security boundaries, Docker, CI, and troubleshooting.
 - [x] Configure CI for supported Python 3.11, 3.12, 3.13, and 3.14 releases.
 - [x] Add a Docker build and sample-run smoke test to CI.
-- [ ] Confirm the second-refinement GitHub Actions run for the latest commit, including the container job.
-- [ ] Perform a fresh remote clone and README-only install/run verification. The shell environment cannot resolve `github.com`; use the connected GitHub API and remote CI for the remaining verification.
-- [ ] Create annotated backup and release tags. The connected GitHub action set does not expose Git tag-object or tag-ref creation; the original state is preserved on `backup-before-agent`.
+- [x] Pass the expanded local suite (48 tests) and Python compilation on Python 3.13.5.
+- [ ] Confirm the latest GitHub Actions run for all four Python versions and the container job. Run [#4](https://github.com/ATULPANDEYIITR/FLOWS_Fleet_Intelligence_and_Optimization_Operating_System/actions/runs/51231126208) is queued; no result is claimed yet.
+- [ ] Perform a fresh remote clone and README-only install/run verification. The shell environment cannot resolve `github.com`; remote branch and tree contents are checked through the GitHub API.
+- [ ] Create annotated backup and release tags. The connected GitHub actions do not expose Git tag-object or tag-ref creation; the original state is preserved on `backup-before-agent`.
 - [ ] Hosted deployment is not applicable to this batch CLI without a configured hosting target. No paid service or production resource will be created.
 
 ## Prioritized milestones
 
 1. **Core engine**: validated domain models, geodesic distance, capacity assignment, route insertion, and 2-opt refinement. Completed.
 2. **Operational interface**: strict JSON loading, stable output, actionable errors, sample data, and CLI tests. Completed.
-3. **Quality and resilience**: supported Python matrix, regression tests, input bounds, source-file overwrite protection, and container smoke test. Implemented; latest remote run pending.
+3. **Quality and resilience**: supported Python matrix, regression tests, input bounds, source-file overwrite protection, and container smoke test. Implemented; remote verification pending.
 4. **Operations and documentation**: README, changelog, plan, progress log, environment template, ignore rules, Docker instructions, and troubleshooting. Completed.
-5. **Release readiness**: remote CI, clean-clone verification, and release metadata where available. CI pending; clean clone and tags blocked by tool/environment capabilities.
+5. **Release readiness**: remote CI, clean-clone verification, and release metadata where available. Remote CI is queued; clean clone and tags are blocked by current environment/tool capabilities.
 
 ## Decisions and constraints
 
